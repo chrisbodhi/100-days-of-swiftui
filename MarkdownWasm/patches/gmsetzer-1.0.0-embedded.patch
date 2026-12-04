@@ -1,0 +1,117 @@
+diff --git a/Sources/GMSetzer/MarkdownHTML.swift b/Sources/GMSetzer/MarkdownHTML.swift
+index a26eaf0..3d93dc8 100644
+--- a/Sources/GMSetzer/MarkdownHTML.swift
++++ b/Sources/GMSetzer/MarkdownHTML.swift
+@@ -45,7 +45,7 @@ public enum MarkdownHTML {
+     public static func render(bytes: [UInt8], parser: MarkdownParser = MarkdownParser(),
+                               renderer: HTMLRenderer = HTMLRenderer()) throws -> String {
+         let document = try parser.validated().parse(bytes: bytes)
+-        let selected = Set(parser.profile.extensions.map(\.identifier))
++        let selected = Set(parser.profile.extensions.map { $0.identifier })
+         let base = selected.contains(Alert.identifier) || selected.contains(Callout.identifier)
+             ? AdmonitionHTML.renderer(renderer) : renderer
+         if selected.contains(Footnotes.identifier) {
+diff --git a/Sources/SetzerAnalysis/NativeAnalyzer.swift b/Sources/SetzerAnalysis/NativeAnalyzer.swift
+index 2d10d9c..047e3ee 100644
+--- a/Sources/SetzerAnalysis/NativeAnalyzer.swift
++++ b/Sources/SetzerAnalysis/NativeAnalyzer.swift
+@@ -28,7 +28,7 @@ public struct NativeAnalysisConfiguration: Hashable, Sendable {
+     /// Stable, lossless identity, independent of Set order and process hashing.
+     public var identity: String {
+         let scopes = Set(suppressions).map { "\($0.rule.rawValue):\($0.range.lowerBound):\($0.range.upperBound)" }.sorted()
+-        return "native-v1|" + rules.map(\.rawValue).sorted().joined(separator: ",") + "|" + scopes.joined(separator: ",")
++        return "native-v1|" + rules.map { $0.rawValue }.sorted().joined(separator: ",") + "|" + scopes.joined(separator: ",")
+     }
+ }
+ 
+diff --git a/Sources/SetzerParser/BlockTransform.swift b/Sources/SetzerParser/BlockTransform.swift
+index 087fe4a..a76fcf9 100644
+--- a/Sources/SetzerParser/BlockTransform.swift
++++ b/Sources/SetzerParser/BlockTransform.swift
+@@ -26,7 +26,7 @@ extension MarkdownParser {
+         for active in afterInlines ? resolvedPostInlineTransforms : resolvedTransforms {
+             do {
+                 let result = try active.rule.transform(document)
+-                let existing = Set(document.nodes.map(\.kind))
++                let existing = Set(document.nodes.map { $0.kind })
+                 guard result.source == document.source,
+                       result.nodes.allSatisfy({ node in
+                           if case .custom(let kind, _, _) = node.data {
+diff --git a/Sources/SetzerParser/InlineExtensions.swift b/Sources/SetzerParser/InlineExtensions.swift
+index ee6d561..75a50d8 100644
+--- a/Sources/SetzerParser/InlineExtensions.swift
++++ b/Sources/SetzerParser/InlineExtensions.swift
+@@ -35,7 +35,7 @@ extension InlineParser {
+             if bracket && !active.rule.allowsBracketSyntax { continue }
+             let eligible = customOpeners.filter {
+                 $0.identifier == active.identifier && $0.bracketDepth == brackets.count
+-            }.map(\.handle)
++            }.map { $0.handle }
+             let context = InlineContext(source: source, input: bytes, offset: cursor, options: active.options,
+                 canOpen: canOpen, canClose: canClose, runLength: end - cursor, openers: eligible, projection: input)
+             guard let match = (active.matcher ?? active.rule.match)(context) else { continue }
+diff --git a/Sources/SetzerParser/MarkdownParser.swift b/Sources/SetzerParser/MarkdownParser.swift
+index d4a9988..ddc290a 100644
+--- a/Sources/SetzerParser/MarkdownParser.swift
++++ b/Sources/SetzerParser/MarkdownParser.swift
+@@ -321,7 +321,7 @@ internal struct BlockParser {
+             // Lines after `index` are still physical (see `lines`). The snapshot
+             // shares storage and is released before the next projection.
+             let physicalLines = self.lines
+-            let prefixes = containers.prefix(prefixCount ?? containers.count).map(\.prefix)
++            let prefixes = containers.prefix(prefixCount ?? containers.count).map { $0.prefix }
+             let currentLine = lines[index]
+             let quoteStart: Bool
+             if let container = containers.last, case .quote = container.kind {
+diff --git a/Sources/SetzerParser/RuleRegistry.swift b/Sources/SetzerParser/RuleRegistry.swift
+index 325fbb8..8325bc2 100644
+--- a/Sources/SetzerParser/RuleRegistry.swift
++++ b/Sources/SetzerParser/RuleRegistry.swift
+@@ -101,9 +101,9 @@ internal struct RuleRegistry: Sendable {
+         var transforms: [ActiveTransform] = []
+         var claimedKinds = Set<NodeKind>()
+         var claimedRules = Set<String>()
+-        var known = Set(CoreBlockRule.allCases.map(\.rawValue))
++        var known = Set(CoreBlockRule.allCases.map { $0.rawValue })
+         for item in extensions {
+-            for identifier in item.blockRules.map(\.identifier) + item.transforms.map(\.identifier) + item.inlineRules.map(\.identifier) + item.postInlineTransforms.map(\.identifier) {
++            for identifier in item.blockRules.map { $0.identifier } + item.transforms.map { $0.identifier } + item.inlineRules.map { $0.identifier } + item.postInlineTransforms.map { $0.identifier } {
+                 known.insert(Self.qualified(identifier, owner: item.identifier))
+             }
+         }
+@@ -222,7 +222,7 @@ internal struct RuleRegistry: Sendable {
+         func identifier(_ entry: RegisteredBlockRule) -> String {
+             switch entry { case .core(let rule): rule.rawValue; case .custom(let index): custom[index].identifier }
+         }
+-        let orderable = Set(opening.map(identifier) + leaves.map(\.rawValue) + inlineRules.map(\.identifier))
++        let orderable = Set(opening.map(identifier) + leaves.map { $0.rawValue } + inlineRules.map { $0.identifier })
+         for identifier in profile.ruleOrder {
+             guard orderable.contains(identifier) else {
+                 issues.append(ConfigurationIssue(.unknownRule, identifier: identifier)); continue
+@@ -237,12 +237,12 @@ internal struct RuleRegistry: Sendable {
+                 let left = ranks[identifier($0.element)] ?? Int.max
+                 let right = ranks[identifier($1.element)] ?? Int.max
+                 return left == right ? $0.offset < $1.offset : left < right
+-            }.map(\.element)
++            }.map { $0.element }
+             leaves = leaves.enumerated().sorted {
+                 let left = ranks[$0.element.rawValue] ?? Int.max
+                 let right = ranks[$1.element.rawValue] ?? Int.max
+                 return left == right ? $0.offset < $1.offset : left < right
+-            }.map(\.element)
++            }.map { $0.element }
+         }
+         inlineRules.sort {
+             let left = ranks[$0.identifier] ?? Int.max
+diff --git a/Sources/SetzerSyntax/DocumentDiagnostic.swift b/Sources/SetzerSyntax/DocumentDiagnostic.swift
+index 09c403b..b215047 100644
+--- a/Sources/SetzerSyntax/DocumentDiagnostic.swift
++++ b/Sources/SetzerSyntax/DocumentDiagnostic.swift
+@@ -218,6 +218,6 @@ public struct DiagnosticReport: Sendable {
+             if left.code != right.code { return left.code < right.code }
+             if left.message.key != right.message.key { return left.message.key < right.message.key }
+             return a.offset < b.offset
+-        }.map(\.element)
++        }.map { $0.element }
+     }
+ }

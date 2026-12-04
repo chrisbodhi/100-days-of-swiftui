@@ -25,9 +25,11 @@ SwiftUI projects from [Paul Hudson's 100 Days of SwiftUI](https://www.hackingwit
 | **SinceEpoch** | Apple Watch face showing Unix epoch time | watchOS, `Timer.publish`, live updating |
 | **FlagXR** | 3D flag viewer for Vision Pro | RealityKit, immersive spaces, `Model3D` |
 | **NavMigration** | NavigationSplitView pattern demo | Selection bindings, detail view management |
+| **MarkdownWasm** | Markdown → HTML in the browser via GMSetzer compiled with Embedded Swift to WebAssembly | Embedded Swift, Wasm SDK, `@_expose(wasm)`, spec-corpus differential testing |
 
 ## Environment
 
 - Xcode 15+
 - iOS 17+ / watchOS 10+ / visionOS 1+
+- MarkdownWasm: Swift 6.4.3 toolchain + Wasm SDK (see its README)
 - CoreML model included in BetterRest (`BetterRest.mlmodel`)

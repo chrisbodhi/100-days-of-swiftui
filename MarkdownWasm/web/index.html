@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Markdown → HTML with Embedded Swift</title>
+  <style>
+    :root { color-scheme: light dark; --line: color-mix(in srgb, currentColor 18%, transparent); }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, sans-serif; display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+    header { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .75rem 1rem; border-bottom: 1px solid var(--line); }
+    header h1 { font-size: 1rem; margin: 0 .75rem 0 0; }
+    input[type=url] { flex: 1 1 24rem; min-width: 12rem; padding: .35rem .5rem; font: inherit; }
+    button, select { font: inherit; padding: .35rem .6rem; }
+    #status { flex-basis: 100%; font-size: .85rem; opacity: .75; font-variant-numeric: tabular-nums; }
+    main { display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
+    textarea { border: 0; border-right: 1px solid var(--line); padding: 1rem; font: 13px/1.5 ui-monospace, monospace; resize: none; background: transparent; color: inherit; }
+    #preview { overflow: auto; padding: 0 1.5rem 2rem; }
+    #preview img { max-width: 100%; }
+    #preview pre { overflow: auto; padding: .75rem; background: color-mix(in srgb, currentColor 6%, transparent); }
+    #preview table { border-collapse: collapse; }
+    #preview th, #preview td { border: 1px solid var(--line); padding: .25rem .5rem; }
+    .markdown-alert { border-left: 4px solid #0969da; padding: .1rem 1rem; margin: 1rem 0; }
+    .markdown-alert-title { font-weight: 600; }
+    @media (max-width: 760px) { main { grid-template-columns: 1fr; grid-template-rows: 40vh 1fr; } textarea { border-right: 0; border-bottom: 1px solid var(--line); } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Markdown → HTML · Embedded Swift</h1>
+    <input id="url" type="url" aria-label="Markdown API URL"
+           value="https://api.github.com/repos/kerker00/GMSetzer/readme">
+    <button id="load">Fetch</button>
+    <select id="profile" aria-label="Markdown dialect">
+      <option value="0">CommonMark</option>
+      <option value="1" selected>GFM</option>
+      <option value="3">GFM + footnotes, alerts, math, front matter</option>
+    </select>
+    <div id="status" role="status">Loading the Wasm module…</div>
+  </header>
+  <main>
+    <textarea id="source" spellcheck="false" aria-label="Markdown source"></textarea>
+    <article id="preview"></article>
+  </main>
+
+  <script type="module">
+    import { loadMarkdown } from "./markdown.js";
+
+    const $ = (id) => document.getElementById(id);
+    const status = (text) => { $("status").textContent = text; };
+
+    const started = performance.now();
+    const { renderMarkdown } = await loadMarkdown();
+    const loadMs = performance.now() - started;
+    status(`Wasm module ready in ${loadMs.toFixed(0)} ms.`);
+
+    function render() {
+      const markdown = $("source").value;
+      const t = performance.now();
+      // GMSetzer's default policy escapes raw HTML and drops javascript:/data:
+      // URLs, so the fragment is safe to insert even from an untrusted API.
+      const html = renderMarkdown(markdown, Number($("profile").value));
+      const ms = performance.now() - t;
+      $("preview").innerHTML = html;
+      status(`Rendered ${new TextEncoder().encode(markdown).length.toLocaleString()} bytes of Markdown ` +
+             `→ ${html.length.toLocaleString()} chars of HTML in ${ms.toFixed(2)} ms (Wasm load ${loadMs.toFixed(0)} ms).`);
+    }
+
+    async function fetchMarkdown() {
+      const url = $("url").value;
+      status(`Fetching ${url} …`);
+      try {
+        // GitHub's REST API returns the raw file for this media type; other
+        // endpoints that serve text/markdown or text/plain work as they are.
+        const headers = new URL(url).hostname === "api.github.com" ? { Accept: "application/vnd.github.raw+json" } : {};
+        const response = await fetch(url, { headers });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        $("source").value = await response.text();
+        render();
+      } catch (error) {
+        status(`Could not fetch ${url}: ${error.message}`);
+      }
+    }
+
+    $("load").addEventListener("click", fetchMarkdown);
+    $("url").addEventListener("keydown", (e) => { if (e.key === "Enter") fetchMarkdown(); });
+    $("profile").addEventListener("change", render);
+    $("source").addEventListener("input", render);
+    await fetchMarkdown();
+  </script>
+</body>
+</html>
